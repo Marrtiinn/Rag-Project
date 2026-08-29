@@ -1,4 +1,4 @@
-"""Streamlit UI for the AI Customer Support Knowledge Assistant (CloudDesk RAG demo)."""
+"""Streamlit UI for the AI Customer Support Knowledge Assistant (RAG demo)."""
 from __future__ import annotations
 
 import sys
@@ -18,7 +18,7 @@ from src.utils.config import Config, RAW_DATA_DIR
 
 PRODUCTION_CHUNK_CONFIG = ChunkConfig(strategy="recursive", chunk_size=300, chunk_overlap=45)
 
-st.set_page_config(page_title="CloudDesk Knowledge Assistant", page_icon="💬", layout="centered")
+st.set_page_config(page_title="Knowledge Assistant", page_icon="💬", layout="centered")
 
 
 @st.cache_resource(show_spinner=False)
@@ -36,9 +36,9 @@ def _load_llm(_config: Config):
 def main() -> None:
     config = Config.load()
 
-    st.title("💬 CloudDesk AI Customer Support Knowledge Assistant")
+    st.title("💬 AI Customer Support Knowledge Assistant")
     st.caption(
-        "Answers are grounded in CloudDesk's policy, product, FAQ, troubleshooting, and "
+        "Answers are grounded in policy, product, FAQ, troubleshooting, and "
         "procedure documentation — not general knowledge."
     )
 
@@ -88,7 +88,7 @@ def main() -> None:
                 with st.expander("Retrieved context (debug)"):
                     st.text(message["context"])
 
-    question = st.chat_input("Ask a question about your CloudDesk account, plan, or policies...")
+    question = st.chat_input("Ask a question about your account, plan, or policies...")
 
     if question:
         st.session_state.messages.append({"role": "user", "content": question})
