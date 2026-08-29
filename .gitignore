@@ -1,0 +1,21 @@
+.venv/
+.claude/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+
+.env
+.streamlit/secrets.toml
+
+data/processed/faiss_index/
+data/processed/*.pkl
+data/evaluation/*_cache.json
+# Partial (quota-blocked, 1-of-62-row) generation-eval artifacts -- not committed until the
+# full batch completes, so the repo doesn't misrepresent evaluation as finished. See
+# DEVELOPMENT_LOG.md "Resume attempt" section.
+data/evaluation/generation_eval_results.csv
+data/evaluation/error_analysis/
+
+*.log
+.DS_Store

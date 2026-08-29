@@ -1,0 +1,6 @@
+strategy,recall@k,precision@k
+baseline_topk,0.949,0.2408
+topk_plus_version_pref,0.9388,0.2367
+threshold_only,0.9286,0.2592
+mmr_only,0.8571,0.2082
+full_combo_mmr_threshold_versioned,0.8231,0.2265

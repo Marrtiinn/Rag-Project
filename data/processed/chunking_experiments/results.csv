@@ -1,0 +1,11 @@
+config,strategy,chunk_size,chunk_overlap,num_chunks,avg_chunk_chars,recall@5,precision@5,index_build_seconds
+recursive_300_45,recursive,300,45,116,178.3,0.949,0.2408,0.66
+recursive_500_75,recursive,500,75,102,202.7,0.949,0.2408,0.76
+recursive_800_120,recursive,800,120,98,210.6,0.949,0.2408,1.08
+recursive_1200_180,recursive,1200,180,98,210.6,0.949,0.2408,1.03
+fixed_300_45,fixed,300,45,115,185.6,0.949,0.2408,0.77
+fixed_500_75,fixed,500,75,102,205.1,0.949,0.2408,0.77
+fixed_800_120,fixed,800,120,98,210.6,0.949,0.2408,0.98
+fixed_1200_180,fixed,1200,180,98,210.6,0.949,0.2408,0.98
+fixed_150_25,fixed,150,25,195,116.7,0.915,0.2286,0.79
+recursive_150_25,recursive,150,25,206,99.7,0.8946,0.2286,5.68

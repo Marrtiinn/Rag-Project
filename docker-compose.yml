@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8501:8501"
+    env_file:
+      - .env
+    volumes:
+      # Persist the built FAISS index and the downloaded HF embedding model across restarts
+      # so the container doesn't re-embed the corpus / re-download the model every time.
+      - ./data/processed:/app/data/processed
+      - hf_cache:/root/.cache/huggingface
+
+volumes:
+  hf_cache:
