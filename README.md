@@ -258,7 +258,7 @@ streamlit run app/streamlit_app.py
 
 ## 16b. Deploying to Streamlit Community Cloud
 
-1. Push this repo to GitHub (see §16c).
+1. Push this repo to GitHub.
 2. On [share.streamlit.io](https://share.streamlit.io), create a new app pointing at this repo,
    branch `main`, main file path `app/streamlit_app.py`. Streamlit Cloud auto-detects
    `requirements.txt` at the repo root — no extra config needed.
@@ -270,17 +270,6 @@ streamlit run app/streamlit_app.py
    index from `data/raw/` (which is committed); subsequent loads within the same running
    container are fast. A redeploy rebuilds the index again since `data/processed/` isn't
    committed (intentional — it's a build artifact of the source markdown, not source itself).
-
-## 16c. Pushing to GitHub
-
-```bash
-git add -A
-git commit -m "Initial commit: CloudDesk RAG knowledge assistant"
-git remote add origin https://github.com/<your-username>/<your-repo>.git
-git push -u origin main
-```
-(Nothing has been committed yet in this project — do this once you're ready, or ask me to do it
-for you.)
 
 ## 17. Docker Installation
 
@@ -337,162 +326,3 @@ chunking defect that stranded section headers as near-empty chunks. All three we
 this project's own rule is to verify every claim against real execution — see
 [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) for the full account, including root-cause analysis for
 each.
-
----
-
-## Portfolio Materials
-
-### Resume Bullets
-
-- Designed and built an end-to-end RAG (Retrieval-Augmented Generation) customer-support
-  assistant in Python/LangChain/FAISS, running controlled A/B experiments across 10 chunking
-  configurations and 3 HuggingFace embedding models to select a production configuration by
-  measured Recall@K/Precision@K rather than default assumptions.
-- Implemented hallucination guardrails and a metadata-driven citation system for a grounded-QA
-  pipeline; found and root-caused 3 real bugs during development (a vector-store relevance-score
-  formula mismatch, a multi-part LLM response format that silently broke sentinel-based safety
-  checks, and a text-chunking defect that fragmented source content) via direct reproduction and
-  unit-test regression coverage, not guesswork.
-- Built a 37-test automated suite (LLM mocked, embeddings/retrieval real) and a Streamlit
-  demo app with observability into retrieval scores and citations, containerized with Docker.
-
-### GitHub Description
-
-> AI Customer Support Knowledge Assistant — a RAG system (LangChain + FAISS + Gemini/OpenAI +
-> Streamlit) that answers questions grounded only in a company knowledge base, with measured
-> chunking/embedding/retrieval experiments, hallucination guardrails, and citation tracing.
-
-### LinkedIn Project Description
-
-> I built an AI Customer Support Knowledge Assistant — a Retrieval-Augmented Generation system
-> that answers customer questions using only a company's own documentation, never the LLM's
-> general knowledge. Rather than guessing at chunk sizes or embedding models, I ran controlled
-> experiments (10 chunking configs, 3 embedding models, a Top-K sweep, and a 5-way retrieval-
-> strategy ablation) and picked every configuration by measured Recall/Precision. Along the way I
-> found and fixed three real bugs — a vector-store scoring-formula mismatch, an LLM response
-> format that silently defeated a safety check, and a chunking defect that fragmented source
-> text — each caught by testing against real output rather than assuming the code was correct.
-> The system includes hallucination guardrails, metadata-driven citations, a Streamlit demo, a
-> 37-test automated suite, and Docker packaging.
-
-### 60-Second Interview Explanation
-
-"I built a RAG-based customer support assistant for a fictional SaaS company. It answers
-questions using only the company's own policy and product docs — refund windows, plan limits,
-escalation SLAs — and explicitly says so when it can't find an answer, instead of guessing from
-general knowledge. What I'm most proud of isn't the happy path, it's the engineering process: I
-ran real experiments to pick the chunk size, embedding model, and retrieval strategy instead of
-assuming defaults, and two of those experiments actually changed my decisions — one, a
-'retrieval improvement' I expected to help (MMR plus a similarity threshold) actually hurt
-recall, so I kept the simpler baseline. I also found and fixed three real bugs by testing against
-actual output: a scoring formula mismatch in the vector store, an LLM response format that
-silently broke a safety check, and a chunking bug that fragmented a policy document enough that
-the assistant wrongly refused to answer an easy question. All three were caught by verification,
-not assumed away."
-
-### 5-Minute Technical Deep Dive
-
-**Architecture**: Markdown knowledge base → section-level ingestion (metadata from YAML
-frontmatter, not inferred) → recursive chunking (300 chars/45 overlap, chosen by experiment) →
-`all-MiniLM-L6-v2` embeddings → FAISS (cosine, persisted to disk) → Top-K=5 similarity retrieval
-→ a guardrail check on the top relevance score → prompt construction (numbered context passages
-tagged with `status: current`/`deprecated`) → Gemini (`gemini-flash-latest`, temperature=0) →
-citations built from the same metadata the LLM saw, never parsed from its text.
-
-**Why these choices**: I compared 10 chunk configs and found this KB's sections are naturally
-short (median 231 chars), so 300-1200 char chunks all tied — but a 150-char config measurably
-hurt recall by fragmenting sections, which told me *why* the tie existed rather than just that it
-did. For embeddings, the smallest/fastest model beat two larger ones, including a
-retrieval-specialized model (BGE) — a concrete example of validating rather than assuming a
-'better' model is actually better for a specific corpus. For retrieval, I ran a 5-way ablation
-(baseline, version-preference re-ranking, similarity threshold, MMR, and the full combo) and
-baseline Top-K won outright — MMR's diversity tradeoff doesn't help single-topic factual
-questions, and naively dropping a deprecated policy version at the retrieval layer actively hurt
-recall on a question that legitimately needed to reference the old version to explain what
-changed. That finding moved version-conflict handling from the retrieval layer to the prompt
-layer instead, where both versions reach the LLM labeled by status.
-
-**Guardrails**: a relevance-score floor short-circuits before ever calling the LLM for
-low-relevance/out-of-domain questions (cheaper and more reliable than trusting the model to
-self-decline), backed by a second-layer sentinel the LLM emits if it should decline anyway.
-
-**Bugs I'd highlight if asked**: the vector store's built-in "relevance score" conversion
-assumed the wrong distance metric for a cosine-configured FAISS index (verified by a direct
-2-document test before trusting the fix); the LLM's SDK sometimes returned a list of duplicate
-response parts instead of a string, which silently defeated a `.startswith()` safety check until
-I noticed a generation-eval score of 0.0 and traced it back; and a chunking bug where a short
-section header got orphaned as its own near-empty chunk, which I only found by asking *why* the
-LLM had wrongly declined an easy question instead of accepting the guardrail's behavior at face
-value.
-
-### Potential Interview Questions & Answers
-
-**What is RAG, and why use it instead of fine-tuning?**
-RAG retrieves relevant documents at query time and includes them in the prompt, rather than
-baking knowledge into model weights. It's cheaper to update (edit a document vs. retrain), more
-auditable (you can see exactly what the model was given), and reduces hallucination since the
-model has real context to ground on. Fine-tuning is better for teaching a *style* or *format*,
-not for injecting facts that change often — like a refund policy that changed from 14 to 7 days.
-
-**Why FAISS over other vector databases?**
-Local, free, no infrastructure to manage, and fast for a corpus this size (hundreds of vectors).
-The architecture (a thin `vector_store.py` wrapper) is deliberately swappable — a managed vector
-DB would be a drop-in replacement for FAISS if this needed to scale to millions of vectors or
-multi-user concurrent writes.
-
-**How did you choose your chunk size?**
-I didn't guess — I ran Recall@5/Precision@5 across 10 configs (fixed and recursive, 150-1200
-chars) against a 62-question evaluation set with known expected sources. 300-1200 tied; 150
-measurably hurt recall by fragmenting sections. I picked 300 for the best citation granularity
-among the tied options.
-
-**How did you reduce hallucination?**
-Three layers: (1) a relevance-score floor that refuses to call the LLM at all when nothing
-retrieved is actually relevant, (2) a system prompt that instructs context-only answers and an
-exact sentinel string to emit when it can't answer, checked by application code before showing
-anything to the user, and (3) citations built exclusively from retrieved-chunk metadata, so the
-model can never claim a source it wasn't actually given.
-
-**What happens when no relevant document exists?**
-The top retrieval score is compared against a threshold before the LLM is even called; below
-threshold, the app returns a fixed "insufficient information" message with no citations and no
-LLM cost.
-
-**How would you scale this system?**
-Swap FAISS for a managed vector DB (Pinecone/Weaviate/pgvector) behind the same
-`vector_store.py` interface, move ingestion to an async pipeline triggered by document changes
-rather than a full rebuild, and add caching for repeated/similar queries. The RAG logic itself
-(`rag_pipeline.py`) wouldn't need to change.
-
-**RAG vs. fine-tuning, dense vs. sparse retrieval, hybrid search, reranking, MMR, query
-rewriting?** — see §10/§20 above: this project measured MMR directly and found it *hurt* recall
-here (it trades relevance for diversity, which single-topic factual questions don't need) — a
-concrete, evidence-backed answer rather than a textbook one.
-
-## Final Definition-of-Done Checklist
-
-| Item | Status |
-|---|---|
-| Knowledge base (18 docs, metadata, deliberate overlap + version conflict) | ✅ Done |
-| Ingestion, metadata preservation | ✅ Done, tested |
-| Chunking implemented + experiments (10 configs) | ✅ Done, real numbers |
-| Embedding model selected by evidence (3 models compared) | ✅ Done, real numbers |
-| FAISS vector store: build/save/load/rebuild | ✅ Done, tested |
-| Retrieval implemented + Top-K experiment + baseline-vs-improved ablation | ✅ Done, real numbers |
-| RAG generation + citations from metadata | ✅ Done, tested |
-| Hallucination guardrails (no-context, out-of-domain, ambiguous, conflicting) | ✅ Done, tested |
-| Evaluation dataset (62 questions, 8 categories) | ✅ Done |
-| Retrieval evaluation (Recall@K/Precision@K) | ✅ Done, real numbers |
-| Generation evaluation (LLM-as-judge: faithfulness/relevance) | 🟡 Partial (1/62 — blocked on Gemini free-tier daily quota; pipeline verified correct) |
-| Error analysis | 🟡 Partial (pipeline verified on available data; full breakdown pending above) |
-| Automated tests | ✅ Done — 37/37 passing |
-| Streamlit application | ✅ Done, verified live in-browser |
-| Docker configuration | 🟡 Written and path-verified; `docker build` not yet executed (Docker Desktop not running in this environment) |
-| README + architecture diagram | ✅ Done (this document) |
-| Resume/GitHub/LinkedIn/interview prep | ✅ Done (above) |
-
-**Two open items, both blocked on things outside this session's control, not on unfinished
-engineering work:**
-1. Generation evaluation batch (61 remaining questions) — needs the Gemini daily quota to reset,
-   billing enabled on the key, or an OpenAI key. Resuming re-uses the cache; no repeated work.
-2. `docker build` verification — needs Docker Desktop running on this machine.
