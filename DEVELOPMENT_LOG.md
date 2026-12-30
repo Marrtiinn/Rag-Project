@@ -466,3 +466,19 @@ Ran everything not blocked by the two open items, for real, before writing the f
 **Final status**: every phase is either fully complete and verified, or blocked on exactly one of
 two external, outside-this-session items (Gemini daily quota reset / billing; Docker Desktop
 being started) with everything up to that boundary real, tested, and documented.
+
+## Citations, Docker and held-out evaluation (2026-12-30)
+
+- **Citations** listed every retrieved section. The LLM now marks the passages it used and only
+  those are listed. Checked with fake LLM replies, not with a real LLM.
+- **Docker** image built and run through `docker compose` for the first time. `build-essential` was
+  not needed and is removed. PyTorch is the CPU build. Image size: 659 MB. A missing `.env` no longer
+  stops `docker compose`. In the container the health check passed, the index was built, and a
+  question was answered with a stub in place of the LLM. The app showed "No secrets found" boxes
+  when there was no `secrets.toml`; fixed in `src/utils/config.py`.
+- **Held-out set** of 65 questions, committed before the first run. The threshold alone reaches 0.754
+  abstention accuracy there and 0.912 on the dev set. No setting was changed after seeing this.
+- **Error analysis** gave reversed advice for the threshold (lower instead of raise, and the
+  opposite). Fixed.
+- **Generation evaluation** still not run: no LLM API key was available. `run_evaluation.py` replaces
+  `run_generation_eval.py`, stops cleanly at a daily quota and continues on the next run.

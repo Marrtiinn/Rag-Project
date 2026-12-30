@@ -5,7 +5,7 @@ from src.generation.rag_pipeline import answer_question
 
 
 def test_relevant_question_calls_llm_and_returns_citations(tiny_store, mock_llm_factory):
-    llm = mock_llm_factory("You can request a refund within 7 days of the charge date.")
+    llm = mock_llm_factory("You can request a refund within 7 days of the charge date [1].")
 
     result = answer_question(
         "How many days do I have to request a refund?", tiny_store, llm, top_k=3, score_threshold=0.2
@@ -13,7 +13,9 @@ def test_relevant_question_calls_llm_and_returns_citations(tiny_store, mock_llm_
 
     assert result.guardrail_triggered is None
     assert "7 days" in result.answer
-    assert len(result.citations) > 0
+    assert len(result.retrieved_chunks) == 3
+    assert len(result.citations) == 1  # only the passage the answer marks
+    assert result.used_chunks == result.retrieved_chunks[:1]
     assert len(llm.calls) == 1  # LLM was actually invoked
 
 
@@ -52,15 +54,20 @@ def test_empty_question_never_touches_retrieval_or_llm(tiny_store, mock_llm_fact
     assert len(llm.calls) == 0
 
 
-def test_citations_never_include_a_deprecated_source_the_llm_didnt_see(tiny_store, mock_llm_factory):
-    """Regression guard: citations must be built only from what was actually retrieved and
-    passed to the LLM, never from anything else."""
+def test_answer_without_markers_shows_no_sources(tiny_store, mock_llm_factory):
     llm = mock_llm_factory("The current refund window is 7 days.")
 
-    result = answer_question(
-        "refund window", tiny_store, llm, top_k=3, score_threshold=0.2
-    )
+    result = answer_question("refund window", tiny_store, llm, top_k=3, score_threshold=0.2)
 
-    retrieved_sources = {c.document.metadata["source"] for c in result.retrieved_chunks}
-    citation_sources = {c.source for c in result.citations}
-    assert citation_sources.issubset(retrieved_sources)
+    assert result.answer == "The current refund window is 7 days."
+    assert result.citations == []
+
+
+def test_prompt_numbers_match_the_resolved_chunks(tiny_store, mock_llm_factory):
+    """The number the LLM sees for a passage must resolve to that same passage."""
+    llm = mock_llm_factory("x [2]")
+
+    result = answer_question("refund window", tiny_store, llm, top_k=3, score_threshold=0.2)
+
+    cited = result.used_chunks[0].document
+    assert f"[2] {cited.metadata['title']} — {cited.metadata['section']}" in llm.calls[0][1].content

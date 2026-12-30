@@ -6,8 +6,8 @@ never the LLM's general knowledge. Built as a portfolio project demonstrating th
 engineering lifecycle: ingestion, chunking, embeddings, vector search, grounded generation,
 citations, hallucination guardrails, and measured evaluation.
 
-> Every metric in this README comes from a script in this repo, actually executed against this
-> project's own data. See [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) for the full phase-by-phase
+> Every metric in this README comes from a script in this repo, run on this project's own data. The
+> generation evaluation has not been run yet (§12). See [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) for the full phase-by-phase
 > build log, including two real bugs found and fixed along the way.
 
 ---
@@ -52,7 +52,7 @@ User Question --> Query Embedding --> Retriever (Top-K) --> Guardrail Check ---+
 | Vector DB | FAISS (`faiss-cpu`) | Local, free, persistent, no infra |
 | LLM | Gemini (`gemini-flash-latest`), OpenAI (`gpt-4o-mini`) supported | Configurable via `LLM_PROVIDER` |
 | Frontend | Streamlit | Fast, interactive demo UI |
-| Evaluation | Custom LLM-as-judge (Recall@K/Precision@K + faithfulness/relevance) | See §12 for why not RAGAS |
+| Evaluation | Custom LLM-as-judge (Recall@K/Precision@K + faithfulness/relevance) | Works with either LLM provider without extra setup |
 | Containerization | Docker + docker-compose | Reproducible deployment |
 
 ## 5. Knowledge Base
@@ -164,7 +164,7 @@ retrieval filter — see §11), and version-conflict handling moved to the **pro
 
 Implemented in `src/generation/rag_pipeline.py::answer_question`:
 
-1. **Relevant question** → retrieve → LLM → citations built from what was actually retrieved.
+1. **Relevant question** → retrieve → LLM → citations for the passages the answer marks.
 2. **No relevant context / out-of-domain** → if the top retrieval score is below
    `RETRIEVAL_SCORE_THRESHOLD` (default 0.35), short-circuit to *"I couldn't find sufficient
    information in the provided knowledge base to answer this question"* **without calling the
@@ -178,61 +178,77 @@ Implemented in `src/generation/rag_pipeline.py::answer_question`:
    instructs it to always answer from the current version and only reference the deprecated one
    if the question is specifically about what changed.
 
-Citations (`src/generation/citations.py`) are built **only** from retrieved-chunk metadata —
-never parsed from the LLM's text — so a citation can never name a source that wasn't actually
-used.
+**Citations** (`src/generation/citations.py`): the LLM marks each statement with the number of the
+passage it used, e.g. `[2]`. Only marked passages are listed as sources, and numbers that match no
+retrieved passage are removed. An answer without markers shows no sources. Whether a marked passage
+supports the statement depends on the LLM; the evaluation in §12 measures it as citation recall and
+precision.
 
 ## 12. Evaluation
 
-**Evaluation dataset** (`data/evaluation/eval_dataset.json`): 62 hand-written questions across 8
-categories (easy, semantic, multi-document, detail-specific, ambiguous, out-of-domain,
-no-answer-exists, conflicting/similar-document), each with an expected answer and expected source
-document(s).
+| Set | File | Questions | Use |
+|---|---|---|---|
+| Dev | `data/evaluation/eval_dataset.json` | 62 | Used to choose chunking, embeddings and Top-K (§7, §8, §10) |
+| Held-out | `data/evaluation/heldout_dataset.json` | 65: 40 answerable, 12 out-of-domain, 13 on-topic but not in the documents | Reporting only |
 
-**Retrieval evaluation**: Recall@K / Precision@K, see §10.
+The held-out questions were written after all settings were fixed and committed before the first
+run. Do not use them to change a setting or prompt; otherwise they need replacing. They were written
+by someone who had read the documents, so they are not a sample of real customer questions.
 
-**Generation evaluation**: custom LLM-as-judge (`src/evaluation/generation_metrics.py`) scoring
-faithfulness, answer relevance, and context relevance per answer, using the same LLM as judge.
-**Why not RAGAS**: attempted per the project plan, but the project's Gemini-based setup and
-RAGAS's OpenAI-centric default judge wiring created integration friction not worth burning
-significant time on (explicitly permitted by this project's own rules); a custom judge with a
-clearly-specified rubric was faster to get correct and verify.
+**Retrieval and abstention by the relevance threshold alone** (K=5, threshold 0.35, no LLM):
 
-**Status: partial, in progress (blocked on a real infrastructure limit, not fabricated).** The
-Gemini free tier caps this project's key at roughly 20 `generateContent` calls/day **per model**,
-which was exhausted during setup/debugging (see DEVELOPMENT_LOG.md for the full account,
-including discovering `gemini-2.5-flash` had been deprecated mid-project). 1 of 62 questions has
-been fully generation-evaluated end-to-end:
+| | Dev | Held-out |
+|---|---|---|
+| Recall@5 | 0.949 | 0.975 |
+| Precision@5 | 0.241 | 0.205 |
+| Abstention accuracy | 0.912 (52/57) | 0.754 (49/65) |
+| Unanswerable questions declined | 6/10 | 9/25 |
+| - out-of-domain | 6/6 | 8/12 |
+| - on-topic, not in the documents | 0/4 | 1/13 |
+| Answerable questions wrongly declined | 1/47 | 0/40 |
 
-| id | category | faithfulness | answer_relevance | context_relevance |
-|---|---|---|---|---|
-| E001 | easy | 1.0 | 1.0 | 1.0 |
+Abstention accuracy is the share of questions where the decision to answer or decline was right.
+Never declining would score 0.615 on the held-out set. Ambiguous questions (5, dev only) are left
+out because the right response is a clarifying question.
 
-This single real result already demonstrates the pipeline and the LLM-judge scorer work
-correctly (an earlier version of this same question, before a chunking bug fix, correctly scored
-0.0/0.0 when the assistant wrongly declined to answer — see DEVELOPMENT_LOG.md). The remaining 61
-questions will be filled in with real, non-fabricated scores once the daily quota resets (the
-evaluation script caches completed rows, so resuming replays none of the finished work — see
-`scripts/run_generation_eval.py`).
+The threshold stops most unrelated questions but almost none that are on-topic without an answer in
+the documents, such as "Is CloudDesk HIPAA compliant?" (score 0.50). Those depend on the LLM
+returning `INSUFFICIENT_CONTEXT`.
+
+**Generation evaluation: not run.** It needs an LLM API key with enough quota: up to two calls per
+question, so up to about 250 for both sets. A Gemini free tier of 20 requests per day is not enough
+for one session. The script is tested with a fake LLM only. It will report faithfulness, relevance,
+correctness against the reference answer, citation recall and precision, and abstention accuracy of
+the full pipeline:
+
+```bash
+python scripts/run_evaluation.py --dataset heldout
+```
+
+```bash
+python scripts/run_evaluation.py --dataset dev
+```
+
+Finished questions are cached. If the daily quota runs out, the script saves what it has and
+continues from there on the next run. The summary states how many questions it covers. Add
+`--retrieval-only` to reproduce the table above without a key. Results are written to
+`data/evaluation/results/`.
+
+The judge is the same LLM that writes the answers, which can make its scores too favourable.
 
 ## 13. Error Analysis
 
-`scripts/run_error_analysis.py` classifies every generation-eval result into failure types
-(Retrieval Failure, Missing Context, Wrong Citation, Guardrail Failure/Over-Triggering, Possible
-Hallucination, Incomplete/Irrelevant Answer) with root cause and suggested fix, from
-`src/evaluation/error_analysis.py`.
-
-**Status: pipeline verified, full report pending §12's data.** Run for real against the current
-1-row partial dataset: 1 row evaluated, 0 issues flagged (correct — E001 scored perfectly). This
-confirms the classifier code path itself is correct; a meaningful failure-type breakdown needs
-the full 62-row batch from §12.
+After a generation evaluation, `scripts/run_error_analysis.py --dataset heldout` lists likely
+failures by type (retrieval, missing context, citation, abstention, hallucination, incomplete
+answer). No results yet, because it needs the output of §12.
 
 ## 14. Testing
 
-`pytest tests/ -v` → **37 passed**, ~8s. The LLM is mocked everywhere (per project rule, to avoid
+`pytest tests/ -v` → **55 passed**, ~6s. The LLM is mocked everywhere (per project rule, to avoid
 paid API calls in the test suite); embeddings/FAISS are real. Covers ingestion metadata
 preservation, chunking/chunk-ID assignment, retrieval ranking and version-preference re-ranking,
-citation de-duplication, all RAG-pipeline guardrail branches, Recall/Precision edge cases, LLM
+citation resolution, abstention metrics, held-out set
+integrity, quota handling, all RAG-pipeline guardrail branches, Recall/Precision edge cases, LLM
 response-content normalization (regression test for a real bug, see DEVELOPMENT_LOG.md), and a
 full end-to-end integration test against the real 18-document knowledge base.
 
@@ -240,7 +256,7 @@ full end-to-end integration test against the real 18-document knowledge base.
 
 `app/streamlit_app.py` — chat interface, sidebar controls (Top-K, relevance threshold, "show
 retrieved context" debug toggle), per-turn source citations, graceful degradation when no LLM key
-is configured (retrieval/citations still explorable). Verified live in-browser: index loads, chat
+is configured (the app says so and answers nothing). Verified live in-browser: index loads, chat
 works, and — before a key was configured — correctly showed a "not configured" message instead
 of crashing.
 
@@ -278,13 +294,15 @@ docker compose up --build
 ```
 
 Serves the app at `http://localhost:8501`. `.env` is read via `env_file` in `docker-compose.yml`;
-the FAISS index and the HuggingFace embedding-model cache persist across restarts via named
-volumes. *(Build not yet verified in this environment — Docker Desktop's engine was not running;
-see DEVELOPMENT_LOG.md.)*
+the FAISS index (`./data/processed`) and the embedding model (a named volume) persist across
+restarts. Without a `.env` the app starts and
+says that the LLM is not configured. The image uses the CPU build of PyTorch. The embedding model
+(about 90 MB) is downloaded from huggingface.co on first use. After changing files in `data/raw/`,
+rebuild the image and delete `data/processed/faiss_index/`; otherwise the old index is reused.
 
 ## 18. Environment Variables
 
-See [.env.example](.env.example) — `LLM_PROVIDER`, `GEMINI_API_KEY`/`OPENAI_API_KEY`,
+See [.env.example](.env.example) — `LLM_PROVIDER`, `LLM_MODEL`, `GEMINI_API_KEY`/`OPENAI_API_KEY`,
 `EMBEDDING_MODEL`, `FAISS_INDEX_DIR`, `RETRIEVAL_TOP_K`, `RETRIEVAL_SCORE_THRESHOLD`.
 
 ## 19. Project Structure
@@ -296,7 +314,7 @@ RAG AI Knowledge Assistant/
 ├── src/{ingestion,chunking,embeddings,retrieval,generation,evaluation,utils}/
 ├── app/streamlit_app.py
 ├── tests/
-├── scripts/            # build_index, run_*_experiment, run_generation_eval, run_error_analysis
+├── scripts/            # build_index, run_*_experiment, run_evaluation, run_error_analysis
 ├── Dockerfile, docker-compose.yml, requirements*.txt, .env.example, .gitignore
 └── DEVELOPMENT_LOG.md   # full phase-by-phase build log
 ```
@@ -314,6 +332,8 @@ RAG AI Knowledge Assistant/
 - Fictional, small (18-document) knowledge base — real deployments need continuous ingestion
   pipelines for a much larger, changing corpus.
 - The custom LLM-as-judge evaluator is a defensible but not industry-standard-certified metric.
+- Citations rely on the LLM marking its passages correctly, and this has not been measured with a real
+  LLM yet.
 - Free-tier LLM API quotas (see DEVELOPMENT_LOG.md) constrain how large a batch evaluation can
   run per day without a paid tier.
 

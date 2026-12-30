@@ -17,15 +17,12 @@ def get_llm(config: Config) -> BaseChatModel:
             raise ValueError("LLM_PROVIDER=gemini but GEMINI_API_KEY is not set in .env")
         from langchain_google_genai import ChatGoogleGenerativeAI
 
-        # "gemini-flash-latest" (an alias, not a pinned version) is used deliberately: the
-        # originally-planned "gemini-2.5-flash" returned a live 404 during this project
-        # ("no longer available to new users") -- Google had moved on to the Gemini 3.x
-        # family by the time this ran. An alias avoids hard-coding a specific version that
-        # will itself be deprecated on a similar timeline.
         return ChatGoogleGenerativeAI(
-            model="gemini-flash-latest",
+            model=config.llm_model,
             google_api_key=config.gemini_api_key,
+            transport="rest",  # gRPC does not pass through most HTTP proxies
             temperature=_TEMPERATURE,
+            max_retries=1,  # invoke_with_retry handles retries; nested ones waste quota
         )
 
     if config.llm_provider == "openai":
@@ -34,9 +31,10 @@ def get_llm(config: Config) -> BaseChatModel:
         from langchain_openai import ChatOpenAI
 
         return ChatOpenAI(
-            model="gpt-4o-mini",
+            model=config.llm_model,
             api_key=config.openai_api_key,
             temperature=_TEMPERATURE,
+            max_retries=1,  # invoke_with_retry handles retries; nested ones waste quota
         )
 
     raise ValueError(f"Unknown LLM_PROVIDER: {config.llm_provider!r} (expected 'gemini' or 'openai')")

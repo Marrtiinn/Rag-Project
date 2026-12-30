@@ -51,7 +51,7 @@ def main() -> None:
         )
         show_context = st.checkbox("Show retrieved context (debug)", value=False)
         st.divider()
-        st.caption(f"LLM provider: `{config.llm_provider}`")
+        st.caption(f"LLM: `{config.llm_provider}/{config.llm_model}`")
         st.caption(f"Embedding model: `{config.embedding_model}`")
         if st.button("Clear conversation"):
             st.session_state.messages = []
@@ -76,7 +76,7 @@ def main() -> None:
     if llm_error:
         st.warning(
             f"LLM is not configured ({llm_error}). Set the appropriate API key in `.env` to "
-            "enable answering — retrieval and citations still work without it."
+            "enable answering."
         )
 
     for message in st.session_state.messages:
@@ -108,9 +108,9 @@ def main() -> None:
                             question, store, llm, top_k=top_k, score_threshold=score_threshold
                         )
                         answer_text = result.answer
-                        sources_text = format_citations(result.citations)
+                        sources_text = format_citations(result.citations).replace("\n", "\n\n")
                         context_text = "\n\n---\n\n".join(
-                            f"[score={c.score:.3f}] {c.document.metadata.get('source')} "
+                            f"[score={c.score:.3f}, {'cited' if any(c is u for u in result.used_chunks) else 'not cited'}] {c.document.metadata.get('source')} "
                             f"> {c.document.metadata.get('section')}\n{c.document.page_content}"
                             for c in result.retrieved_chunks
                         )

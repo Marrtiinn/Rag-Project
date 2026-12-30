@@ -18,7 +18,7 @@ def test_full_pipeline_relevant_question(mock_llm_factory):
     docs = load_knowledge_base(RAW_DATA_DIR)
     chunks = chunk_documents(docs, CHUNK_CONFIG)
     store = build_index(chunks, EMBEDDING_MODEL)
-    llm = mock_llm_factory("You can request a refund within 7 days of the charge date, if usage is under 20%.")
+    llm = mock_llm_factory("You can request a refund within 7 days of the charge date, if usage is under 20% [1][2][3][4][5].")
 
     result = answer_question(
         "How many days do I have to request a refund?", store, llm, top_k=5, score_threshold=0.35

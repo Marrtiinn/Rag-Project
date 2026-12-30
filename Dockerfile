@@ -2,10 +2,8 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# System deps for faiss-cpu / sentence-transformers wheels
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
+# CPU build of PyTorch. The default Linux wheel pulls in several GB of CUDA libraries.
+RUN pip install --no-cache-dir torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
 
 COPY requirements-app.txt .
 RUN pip install --no-cache-dir -r requirements-app.txt
