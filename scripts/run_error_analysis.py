@@ -1,8 +1,11 @@
-"""Phase 13: build the error-analysis table from data/evaluation/generation_eval_results.csv
-(produced by scripts/run_generation_eval.py). Must be run after that script.
+"""Lists likely failures in the results of a full scripts/run_evaluation.py run.
+
+Usage:
+    python scripts/run_error_analysis.py --dataset heldout
 """
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -18,10 +21,14 @@ logger = get_logger(__name__)
 
 
 def main() -> None:
-    results_path = EVALUATION_DATA_DIR / "generation_eval_results.csv"
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dataset", choices=["dev", "heldout"], required=True)
+    dataset = parser.parse_args().dataset
+    results_dir = EVALUATION_DATA_DIR / "results"
+    results_path = results_dir / f"{dataset}_generation.csv"
     if not results_path.exists():
         raise SystemExit(
-            f"{results_path} not found -- run scripts/run_generation_eval.py first."
+            f"{results_path} not found -- run scripts/run_evaluation.py first."
         )
 
     df = pd.read_csv(results_path)
@@ -41,9 +48,7 @@ def main() -> None:
             })
 
     analysis_df = pd.DataFrame(rows)
-    out_dir = EVALUATION_DATA_DIR / "error_analysis"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    analysis_df.to_csv(out_dir / "error_analysis.csv", index=False)
+    analysis_df.to_csv(results_dir / f"{dataset}_error_analysis.csv", index=False)
 
     print(f"Total rows evaluated: {len(df)}")
     print(f"Total flagged issues: {len(analysis_df)}")

@@ -7,6 +7,9 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+# An alias for Gemini, because pinned versions were retired during this project.
+DEFAULT_MODELS = {"gemini": "gemini-flash-latest", "openai": "gpt-4o-mini"}
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(PROJECT_ROOT / ".env")
 
@@ -28,7 +31,8 @@ def _get_setting(name: str, default: str | None = None) -> str | None:
     try:
         import streamlit as st
 
-        if name in st.secrets:
+        # Reading st.secrets without a secrets.toml shows an error box in the app.
+        if st.secrets.load_if_toml_exists() and name in st.secrets:
             return str(st.secrets[name])
     except Exception:
         pass
@@ -38,6 +42,7 @@ def _get_setting(name: str, default: str | None = None) -> str | None:
 @dataclass(frozen=True)
 class Config:
     llm_provider: str
+    llm_model: str
     gemini_api_key: str | None
     openai_api_key: str | None
     embedding_model: str
@@ -47,8 +52,10 @@ class Config:
 
     @classmethod
     def load(cls) -> "Config":
+        provider = (_get_setting("LLM_PROVIDER", "gemini") or "gemini").lower()
         return cls(
-            llm_provider=(_get_setting("LLM_PROVIDER", "gemini") or "gemini").lower(),
+            llm_provider=provider,
+            llm_model=_get_setting("LLM_MODEL") or DEFAULT_MODELS.get(provider, ""),
             gemini_api_key=_get_setting("GEMINI_API_KEY"),
             openai_api_key=_get_setting("OPENAI_API_KEY"),
             # Default matches the Phase 5 evidence-based choice (see DEVELOPMENT_LOG.md) --

@@ -12,6 +12,15 @@ from src.utils.logging_config import get_logger
 logger = get_logger(__name__)
 
 
+class QuotaExhaustedError(RuntimeError):
+    """A daily or billing limit was reached. Retrying within minutes cannot help."""
+
+
+def _is_quota_exhausted(exc: Exception) -> bool:
+    text = str(exc)
+    return "PerDay" in text or "insufficient_quota" in text
+
+
 def extract_text(content) -> str:
     """Normalize a LangChain message's .content into plain text.
 
@@ -54,6 +63,8 @@ def invoke_with_retry(
             response = llm.invoke(messages)
             return extract_text(response.content)
         except Exception as exc:  # rate limits, transient network errors, etc.
+            if _is_quota_exhausted(exc):
+                raise QuotaExhaustedError("The LLM provider's daily or billing quota is used up") from exc
             last_exc = exc
             delay = base_delay * (2 ** (attempt - 1))
             logger.warning(

@@ -1,0 +1,26 @@
+{
+  "stage": "relevance threshold only, no LLM",
+  "completed": "65/65",
+  "top_k": 5,
+  "score_threshold": 0.35,
+  "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+  "recall_at_k": 0.975,
+  "precision_at_k": 0.205,
+  "abstention": {
+    "questions": 65,
+    "abstention_accuracy": 0.7538,
+    "unanswerable_declined": "9/25",
+    "unanswerable_declined_rate": 0.36,
+    "answerable_declined": "0/40",
+    "answerable_declined_rate": 0.0
+  },
+  "declined_by_category": {
+    "conflicting_or_similar": "0/3",
+    "detail_specific": "0/11",
+    "easy": "0/9",
+    "multi_document": "0/4",
+    "no_answer_exists": "1/13",
+    "out_of_domain": "8/12",
+    "semantic": "0/13"
+  }
+}

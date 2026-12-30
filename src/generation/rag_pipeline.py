@@ -19,13 +19,13 @@ Guardrail cases implemented here:
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from langchain_community.vectorstores import FAISS
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from src.generation.citations import Citation, build_citations
+from src.generation.citations import Citation, resolve_citations
 from src.generation.llm_utils import invoke_with_retry
 from src.generation.prompts import (
     INSUFFICIENT_CONTEXT_SENTINEL,
@@ -45,6 +45,7 @@ class RAGResponse:
     citations: list[Citation]
     retrieved_chunks: list[RetrievedChunk]
     guardrail_triggered: str | None  # None | "empty_question" | "low_relevance" | "llm_declined"
+    used_chunks: list[RetrievedChunk] = field(default_factory=list)  # chunks the answer cites
 
 
 def answer_question(
@@ -91,9 +92,13 @@ def answer_question(
             guardrail_triggered="llm_declined",
         )
 
+    answer, citations, used_chunks = resolve_citations(raw_answer, retrieved)
+    if not citations:
+        logger.warning("Answer cites no passage: %r", question)
     return RAGResponse(
-        answer=raw_answer,
-        citations=build_citations(retrieved),
+        answer=answer,
+        citations=citations,
         retrieved_chunks=retrieved,
         guardrail_triggered=None,
+        used_chunks=used_chunks,
     )

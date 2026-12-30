@@ -4,7 +4,8 @@ services:
     ports:
       - "8501:8501"
     env_file:
-      - .env
+      - path: .env
+        required: false  # without a key the app starts and says that the LLM is not configured
     volumes:
       # Persist the built FAISS index and the downloaded HF embedding model across restarts
       # so the container doesn't re-embed the corpus / re-download the model every time.
